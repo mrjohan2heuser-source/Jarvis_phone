@@ -1,0 +1,45 @@
+name: Build JARVIS Mobile APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'JARVIS-Mobile-Android-Source.zip'
+      - '.github/workflows/build-apk.yml'
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Extract and build native application
+        run: |
+          unzip -q JARVIS-Mobile-Android-Source.zip
+          cd JARVIS-Mobile
+          gradle --no-daemon assembleDebug
+      - name: Verify APK
+        run: |
+          cp JARVIS-Mobile/app/build/outputs/apk/debug/app-debug.apk JARVIS-Mobile.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose JARVIS-Mobile.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Mobile-APK
+          path: JARVIS-Mobile.apk
+          if-no-files-found: error
+      - name: Publish downloadable APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "mobile-v1-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" JARVIS-Mobile.apk --target "$GITHUB_SHA" --title "JARVIS Mobile v1.0 (debug build)" --notes "Native Android APK. Debug-signed test build; device testing and pairing required."
