@@ -21,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          cache-disabled: true
+          cache-disabled: false
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
@@ -33,7 +33,9 @@ jobs:
           project=$(find . -name settings.gradle -o -name settings.gradle.kts | head -n 1)
           test -n "$project"
           cd "$(dirname "$project")"
-          gradle --no-daemon assembleDebug
+          # Prefer the documented Google Cloud Maven Central mirror to avoid upstream HTTP 429.
+          sed -i "s|mavenCentral()|maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral()|g" settings.gradle
+          gradle --no-daemon --max-workers=2 assembleDebug
       - name: Verify APK
         run: |
           apk=$(find . -path '*/build/outputs/apk/debug/*.apk' | head -n 1)
